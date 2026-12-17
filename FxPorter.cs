@@ -571,6 +571,9 @@ namespace FxPorter
         private string FxGdtPrefix { get { return Prefix + "fx_" + (string.IsNullOrEmpty(GdtTag) ? "" : GdtTag + "_"); } }
         public List<string> Zones, FxNames;
         public Action<string> Log;
+        // models that the fx's model elements draw (fx_decal_character_blood ...): the fx need them in BO3 as xmodels.
+        // Filled by Run; Model Porter exports them with the fx.
+        public List<string> FxModels = new List<string>();
 
         private static readonly string[] VisualTypes = { "billboardSprite", "orientedSprite", "rotatedSprite", "tail", "line", "cloud", "trail", "decal" };
         private readonly List<string> report = new List<string>();
@@ -596,8 +599,16 @@ namespace FxPorter
                     var f = Find("fx", name + ".efx");
                     if (f == null) { problems.Add("fx not found in the fastfiles: " + name); continue; }
                     fxFiles[name] = f;
-                    foreach (var r in BlockRefs(File.ReadAllText(f), new[] { "runner" }))
+                    var fxText = File.ReadAllText(f);
+                    // the fx it starts: runners, and the child effects of its elements (fxOnImpact, fxOnDeath, emission) - the
+                    // linker stops with "Effect '...' not found" when one is not there (the Sloth's fx, 17 Dec)
+                    var refs = BlockRefs(fxText, new[] { "runner" });
+                    foreach (Match cm in Regex.Matches(fxText, "(?m)^\\t(?:fxOnImpact|fxOnDeath|emission)\\s+\"([^\"]+)\""))
+                        if (!refs.Contains(cm.Groups[1].Value)) refs.Add(cm.Groups[1].Value);
+                    foreach (var r in refs)
                         if (!done.Contains(r) && !pending.Contains(r) && !next.Contains(r)) next.Add(r);
+                    foreach (var mn in BlockRefs(fxText, new[] { "model" }))
+                        if (!FxModels.Contains(mn)) FxModels.Add(mn);
                 }
                 pending = next;
             }
@@ -729,6 +740,8 @@ namespace FxPorter
             zoneLines.Sort(StringComparer.OrdinalIgnoreCase);
             File.WriteAllLines(zonePath, zoneLines);
 
+            if (FxModels.Count > 0)
+                report.Add("These fx draw models - they must be in BO3 as xmodels too (Model Porter / Jarvis exports them with the fx): " + string.Join(", ", FxModels));
             if (problems.Count > 0) { report.Add(""); report.Add("PROBLEMS / CHECK:"); report.AddRange(problems); }
             File.WriteAllLines(Path.Combine(Package, "report_" + ZoneName + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".txt"), report);
             foreach (var pr in problems) Log("CHECK: " + pr);
@@ -753,6 +766,12 @@ namespace FxPorter
             if (j.TryGetValue("textures", out o))
                 foreach (var t in ((object[])o).Cast<Dictionary<string, object>>())
                     if ((string)t["name"] == "colorMap") m.Image = (string)t["image"];
+            // no colorMap (gfx_fxt_superflare_zmb_buried_light): the first texture that has an image is its picture
+            if (m.Image == null && j.TryGetValue("textures", out o))
+                foreach (var t in ((object[])o).Cast<Dictionary<string, object>>())
+                {
+                    object im; if (t.TryGetValue("image", out im) && im is string && ((string)im).Length > 0 && !((string)im).StartsWith("$")) { m.Image = (string)im; problems.Add("check by eye: material " + name + " has no colorMap - its " + t["name"] + " image (" + m.Image + ") is used as the colour"); break; }
+                }
             if (m.Image == null) return null;
 
             var sb = (Dictionary<string, object>)((object[])j["stateBits"])[0];

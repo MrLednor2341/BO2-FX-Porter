@@ -62,6 +62,16 @@ These rules were tested in BO3 Radiant.
 - Additive images with no transparency get their alpha from their brightness (premultiply off).
 - Cloud elements are written as billboard sprites, because the BO3 tools can't draw cloud materials.
 - Material and image entries are copies of stock BO3 entries from `source_data\black_ops_3_fx.gdt`.
+- Child effects are exported too: runners, and the effects an element starts on impact, on death or by emission (`fxOnImpact`, `fxOnDeath`, `emission`), however deep they go.
+- A material with no colour map uses its first texture as the colour, and the report says so, so check those by eye.
+- Effects that draw a model (model elements) are listed in the report. Those models must be in BO3 as xmodels too.
+
+## Changes
+
+**17 Dec 2026** (source only - the download is still v1.0 until the next release)
+- Child effects (`fxOnImpact`, `fxOnDeath`, `emission`) are now exported with their parent. Before, BO3's linker stopped with "Effect '...' not found".
+- Materials with no colour map (some BO2 lens flares) are now converted using their first texture, instead of being skipped.
+- The report lists the models that effects draw.
 
 ## Building from source
 
