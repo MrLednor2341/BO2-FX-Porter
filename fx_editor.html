@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BO3 FX Editor - by MrLednor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working tool, quiet and exact, like an instrument panel.
+   IDEA: an effects bench: the live preview is the lit test stage, everything else is the control desk.
+   PICTURE: the particle preview itself, large, at the top of the middle column.
+   COLOUR and TYPE: aluminium and black with one orange pointer colour; Geist throughout.
+   LAYOUT: elements list left, stage + curve editor centre, settings right; stacks on narrow screens. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1c1d20);--ink:light-dark(#111214,#e9eaec);--mute:light-dark(#5d6066,#9a9ea6);--line:light-dark(#cfd1d5,#2c2e33);--acc:#ff4f00;--acc2:light-dark(#b8b9bd,#55585f);--stage:#0d0e10}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Geist,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:36px;cursor:pointer}
+button:hover{border-color:var(--ink)}button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:500}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:6px 8px;font-size:14px}
+input[type=number]{width:100%}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:17px;font-weight:600;margin:0 10px 0 0;white-space:nowrap}
+header .grow{flex:1}
+#fname{width:260px;font-family:'Geist Mono',monospace;font-size:13px}
+#status{font-size:13px;color:var(--mute);padding:6px 16px;border-bottom:1px solid var(--line)}
+main{display:grid;grid-template-columns:240px minmax(0,1fr) 400px;gap:0;min-height:calc(100vh - 100px)}
+aside,section{padding:14px;border-right:1px solid var(--line)}
+#insp{border-right:0;max-height:calc(100vh - 100px);overflow:auto}
+h2{font-size:13px;font-weight:600;margin:0 0 10px;color:var(--mute)}
+.el{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid transparent;border-radius:6px;cursor:pointer;margin-bottom:4px}
+.el:hover{border-color:var(--line)}.el.on{border-color:var(--acc);background:var(--panel)}
+.el b{display:block;font-weight:500;font-size:13px;overflow-wrap:anywhere}.el small{color:var(--mute);font-size:12px;overflow-wrap:anywhere}
+.el input{margin-top:3px;accent-color:var(--acc);flex:none;width:16px;height:16px}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.stage{position:relative;height:min(52vh,460px);background:var(--stage);border-radius:8px;overflow:hidden;touch-action:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:10px;bottom:8px;font:12px 'Geist Mono',monospace;color:#9a9ea6;pointer-events:none}
+.play{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 16px}
+.play label{display:flex;gap:6px;align-items:center;font-size:13px}
+.ge{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+.ge .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.ge svg{width:100%;height:230px;display:block;background:var(--bg);border-radius:6px;touch-action:none}
+.seg button{border-radius:0;margin-left:-1px}.seg button.on{background:var(--ink);color:var(--bg)}
+details{border-top:1px solid var(--line);padding:8px 0}details[open]{padding-bottom:12px}
+summary{cursor:pointer;font-weight:600;padding:4px 0;font-size:14px}
+.f{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px;align-items:center;margin:6px 0}
+.f>span{font-size:13px;overflow-wrap:anywhere}.f>span i{display:block;font-style:normal;color:var(--mute);font-size:12px}
+.vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:4px}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chips button{min-height:30px;padding:4px 8px;font-size:12px}.chips button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+textarea{width:100%;font-family:'Geist Mono',monospace;font-size:12px}
+.note{font-size:12px;color:var(--mute);margin:6px 0}
+.pts{width:100%;border-collapse:collapse;font-size:12px}.pts td{padding:2px}.pts input{width:100%;padding:4px}
+.dlg{position:fixed;inset:12vh 20vw auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:none;flex-direction:column;gap:10px;z-index:10;box-shadow:0 20px 60px #0008}.dlg.on{display:flex}
+#fxList{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:6px;margin-top:6px}#fxList div{padding:5px 8px;font:12px "Geist Mono",monospace;cursor:pointer;overflow-wrap:anywhere}#fxList div:hover{background:var(--bg)}#fxList div.mine{color:var(--acc)}
+.tag{font-size:11px;padding:2px 6px;border-radius:4px;border:1px solid var(--line);margin-left:6px}.tag.lock{border-color:var(--acc);color:var(--acc)}
+#raw{position:fixed;inset:5vh 5vw;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:none;flex-direction:column;gap:8px;z-index:9;box-shadow:0 20px 60px #0008}
+#raw.on{display:flex}#raw textarea{flex:1}
+@media(max-width:1100px){main{grid-template-columns:200px minmax(0,1fr)}#insp{grid-column:1/-1;max-height:none;border-top:1px solid var(--line)}}
+@media(max-width:700px){main{grid-template-columns:minmax(0,1fr)}aside{border-right:0;border-bottom:1px solid var(--line)}#fname{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>BO3 FX Editor <span style="font-weight:400;color:var(--mute);font-size:13px">by MrLednor</span></h1>
+  <button class="pri" id="bOpen">Open .efx</button>
+  <input type="file" id="fileIn" accept=".efx,image/*" multiple hidden>
+  <button id="bNew">New effect</button>
+  <select id="lib" aria-label="Loaded effects"></select>
+  <span class="grow"></span>
+  <input id="fname" aria-label="File name" value="fx_my_effect.efx">
+  <button id="bUndo" title="Ctrl+Z">Undo</button>
+  <button id="bRedo" title="Ctrl+Y">Redo</button>
+  <button id="bRaw">Text</button>
+  <button id="bCopy">Copy text</button>
+  <button class="pri" id="bSave">Save .efx</button>
+</header>
+<div id="status">Loading…</div>
+<main>
+  <aside>
+    <div id="folder" style="margin-bottom:16px"></div>
+    <h2>Elements <span id="fileTag"></span></h2>
+    <div id="elems"></div>
+    <div class="tools">
+      <button id="eAdd">Add</button><button id="eDup">Duplicate</button>
+      <button id="eUp">Move up</button><button id="eDown">Move down</button>
+      <button id="eDel" style="grid-column:1/-1">Delete element</button>
+    </div>
+    <p class="note">Tick or untick to show an element in the preview. Unticked elements are still saved.</p>
+    <h2 style="margin-top:16px">Pictures</h2>
+    <p class="note">The preview can't read game materials. It draws stand-in shapes from each material's name (smoke, spark, glow, ring, debris). Drop a PNG or JPG of a material here, or use "Set picture" under Type, to see the real image instead.</p>
+    <div id="pics" class="note"></div>
+  </aside>
+  <section>
+    <div class="stage" id="stage"><canvas id="cv"></canvas><div class="hud" id="hud"></div></div>
+    <div class="play">
+      <button id="pPlay">Pause</button><button id="pRestart">Restart</button>
+      <label>Speed <select id="pSpeed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select></label>
+      <label><input type="checkbox" id="pUp"> Point X up instead of Z</label>
+      <label>Backdrop <select id="pBg"><option value="#0d0e10">Dark</option><option value="#55595f">Grey</option><option value="#9fb4c8">Sky</option></select></label>
+    </div>
+    <div class="ge" id="ge"></div>
+    <p class="note">Preview is a rough guide: it uses the spawn, life, speed, size, colour, alpha, gravity and spin settings, but not the game's materials, lighting or shaders. Z is up (like PlayFX on the ground). Grid squares are 50 units; the grey post is 72 units, a player's height. Drag to orbit, wheel to zoom. Always check in game.</p>
+  </section>
+  <aside id="insp"></aside>
+</main>
+<div id="saveDlg" class="dlg" role="dialog" aria-label="Save as a new file">
+  <b>Save as a new file</b>
+  <div class="note">Name it inside share\raw\fx. Existing files are never overwritten, so stock effects stay safe.</div>
+  <label>Path under share\raw\fx <input id="newPath" style="width:100%;font-family:'Geist Mono',monospace" placeholder="custom/screecher/fx_my_effect"></label>
+  <div class="note" id="saveMsg"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button id="sCancel">Cancel</button><button id="sGo" class="pri">Save new file</button></div>
+</div>
+<div id="raw" role="dialog" aria-label="Effect text">
+  <div style="display:flex;gap:8px;align-items:center"><b style="flex:1">Effect as text: edit and press Apply, or copy it out</b><button id="rApply" class="pri">Apply</button><button id="rClose">Close</button></div>
+  <textarea id="rText" spellcheck="false"></textarea>
+</div>
+<script>
+// efxcore.js - reads and writes BO3 .efx (iwfx 2) text files.
+// Round-trip safe: an unedited file is written back byte for byte.
+const EFX = (() => {
+  function parse(text) {
+    const lines = text.replace(/\r\n/g, '\n').split('\n');
+    let i = 0;
+    const header = lines[i++];
+    const elems = [];
+    while (i < lines.length) {
+      if (lines[i] !== '{') { i++; continue; }
+      i++;
+      const entries = [];
+      while (i < lines.length && lines[i] !== '}') {
+        const ln = lines[i];
+        const next = lines[i + 1];
+        if (next === '\t{' && !ln.trim().endsWith(';')) {
+          // graph or block: collect until the matching "\t};"
+          const head = ln.trim().split(/\s+/);
+          const inner = [];
+          i += 2;
+          while (i < lines.length && lines[i] !== '\t};') inner.push(lines[i++]);
+          i++; // skip "\t};"
+          if (head.length === 2 && isGraphBody(inner)) {
+            entries.push({ k: head[0], kind: 'graph', scale: head[1], curves: parseCurves(inner) });
+          } else {
+            entries.push({ k: head[0], kind: 'block', inner });
+          }
+        } else {
+          const t = ln.trim().replace(/;$/, '');
+          const parts = t.split(' ');
+          entries.push({ k: parts[0], kind: 'line', v: parts.slice(1) });
+          i++;
+        }
+      }
+      i++; // skip "}"
+      elems.push({ entries });
+    }
+    return { header, elems };
+  }
+  function isGraphBody(inner) {
+    return inner.length >= 2 && inner[0] === '\t\t{' && inner[inner.length - 1] === '\t\t}';
+  }
+  function parseCurves(inner) {
+    const curves = [];
+    let cur = null;
+    for (const l of inner) {
+      if (l === '\t\t{') cur = [];
+      else if (l === '\t\t}') { curves.push(cur); cur = null; }
+      else if (cur) cur.push(l.trim().split(' '));
+    }
+    return curves;
+  }
+  function write(doc) {
+    const out = [doc.header, ''];
+    for (const e of doc.elems) {
+      out.push('{');
+      for (const en of e.entries) {
+        if (en.kind === 'line') out.push('\t' + en.k + (en.v.length ? ' ' + en.v.join(' ') : '') + ';');
+        else if (en.kind === 'graph') {
+          out.push('\t' + en.k + ' ' + en.scale, '\t{');
+          for (const c of en.curves) {
+            out.push('\t\t{');
+            for (const p of c) out.push('\t\t\t' + p.join(' '));
+            out.push('\t\t}');
+          }
+          out.push('\t};');
+        } else {
+          out.push('\t' + en.k, '\t{', ...en.inner, '\t};');
+        }
+      }
+      out.push('}', '');
+    }
+    out.push('');
+    return out.join('\r\n');
+  }
+  const f6 = n => (Math.round(n * 1e6) / 1e6).toFixed(6);
+  // helpers for the editor
+  function get(e, k) { return e.entries.find(x => x.k === k); }
+  function typeEntry(e) { return e.entries[e.entries.length - 1]; }
+  function assets(e) {
+    const t = typeEntry(e);
+    if (!t || t.kind !== 'block') return null;
+    if (!t.inner.every(l => /^\t\t".*"$/.test(l))) return null;
+    return t.inner.map(l => l.trim().slice(1, -1));
+  }
+  function setAssets(e, list) {
+    typeEntry(e).inner = list.filter(s => s.trim()).map(s => '\t\t"' + s.trim().replace(/"/g, '') + '"');
+  }
+  function num(e, k, idx = 0, def = 0) {
+    const en = get(e, k);
+    if (!en || en.kind !== 'line') return def;
+    const n = parseFloat(en.v[idx]);
+    return isNaN(n) ? def : n;
+  }
+  return { parse, write, f6, get, typeEntry, assets, setAssets, num };
+})();
+if (typeof module !== 'undefined') module.exports = EFX;
+
+</script>
+<script>
+{
+const SAMPLE_NAME = 'fx_steam_aircond.efx';
+const SAMPLE = "iwfx 2\r\n\r\n{\r\n\tname \"wraith_looping_def0\";\r\n\teditorFlags looping useRandVel0 useRandVel1 useRandScale useRandomChildSizeScaleGraph useRandColor useRandAlpha inheritParentMovementGraphEnable useRandomAttractorGraph useRandRotDelta useRandSize0 useRandSize1 useRandIntensity useRandRadius useRandFov;\r\n\tflags spawnRelative spawnFrustumCull spawnOffsetNone runRelToEffect;\r\n\textraFlags;\r\n\tspawnRange 0.000000 850.000000;\r\n\tfadeInRange 825.000000 25.000000;\r\n\tfadeOutRange 0.000000 25.000000;\r\n\tspawnFrustumCullRadius 150.000000;\r\n\tspawnLooping 250 0;\r\n\tspawnLoopingSpawnCount 1 0;\r\n\tspawnOneShot 250 0;\r\n\tspawnDelayMsec 0 0;\r\n\tlifeSpanMsec 1500 500;\r\n\tspawnOrgX 0.000000 0.000000;\r\n\tspawnOrgY 0.892500 -1.785000;\r\n\tspawnOrgZ 0.000000 0.000000;\r\n\tspawnOffsetRadius 0.000000 0.000000;\r\n\tspawnOffsetHeight 0.000000 0.000000;\r\n\tspawnOffsetCylindricalAxis 0.000000;\r\n\tspawnAnglePitch 0.000000 0.000000;\r\n\tspawnAngleYaw 0.000000 0.000000;\r\n\tspawnAngleRoll 0.000000 0.000000;\r\n\tangleVelPitch 0.000000 0.000000;\r\n\tangleVelYaw 0.000000 0.000000;\r\n\tangleVelRoll 0.000000 0.000000;\r\n\tinitialRot -180.000000 360.000000;\r\n\trotationAxis 0.000000 0.000000 0.000000 1.000000;\r\n\tgravity 0.000000 0.000000;\r\n\telasticity 0.000000 0.000000;\r\n\twindinfluence 0.000000;\r\n\tatlasBehavior startRandom;\r\n\tatlasIndex 0;\r\n\tatlasFps 0;\r\n\tatlasLoopCount 1;\r\n\tatlasColIndexBits 2;\r\n\tatlasRowIndexBits 1;\r\n\tatlasEntryCount 8;\r\n\tatlasIndexRange 0;\r\n\tvelGraph0X 60.000004\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.500000\r\n\t\t\t1.000000 -0.005086\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.456991\r\n\t\t\t1.000000 0.070677\r\n\t\t}\r\n\t};\r\n\tvelGraph0Y 0.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\tvelGraph0Z 0.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\tvelGraph1X 0.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\tvelGraph1Y 0.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\tvelGraph1Z 0.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\trotGraph 0.000898\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.500000\r\n\t\t\t0.142857 0.428571\r\n\t\t\t0.285714 0.357143\r\n\t\t\t0.428571 0.285714\r\n\t\t\t0.571429 0.214286\r\n\t\t\t0.714286 0.142857\r\n\t\t\t0.857143 0.071429\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 -0.500000\r\n\t\t\t0.142857 -0.428571\r\n\t\t\t0.285714 -0.357143\r\n\t\t\t0.428571 -0.285714\r\n\t\t\t0.571429 -0.214286\r\n\t\t\t0.714286 -0.142857\r\n\t\t\t0.857143 -0.071429\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\tsizeGraph0 80.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.157960\r\n\t\t\t0.142857 0.392414\r\n\t\t\t0.285714 0.493678\r\n\t\t\t0.428571 0.594943\r\n\t\t\t0.571429 0.696207\r\n\t\t\t0.714286 0.797471\r\n\t\t\t0.857143 0.898736\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.228832\r\n\t\t\t0.285714 0.358430\r\n\t\t\t0.428571 0.462141\r\n\t\t\t0.571429 0.565853\r\n\t\t\t0.714286 0.669565\r\n\t\t\t0.857143 0.773277\r\n\t\t\t1.000000 0.876989\r\n\t\t}\r\n\t};\r\n\tsizeGraph1 80.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.157960\r\n\t\t\t0.142857 0.392414\r\n\t\t\t0.285714 0.493678\r\n\t\t\t0.428571 0.594943\r\n\t\t\t0.571429 0.696207\r\n\t\t\t0.714286 0.797471\r\n\t\t\t0.857143 0.898736\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.228832\r\n\t\t\t0.285714 0.358430\r\n\t\t\t0.428571 0.462141\r\n\t\t\t0.571429 0.565853\r\n\t\t\t0.714286 0.669565\r\n\t\t\t0.857143 0.773277\r\n\t\t\t1.000000 0.876989\r\n\t\t}\r\n\t};\r\n\tscaleGraph 0.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.000000\r\n\t\t\t0.285714 0.000000\r\n\t\t\t0.428571 0.000000\r\n\t\t\t0.571429 0.000000\r\n\t\t\t0.714286 0.000000\r\n\t\t\t0.857143 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.000000\r\n\t\t\t0.285714 0.000000\r\n\t\t\t0.428571 0.000000\r\n\t\t\t0.571429 0.000000\r\n\t\t\t0.714286 0.000000\r\n\t\t\t0.857143 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\tchildSizeScaleGraph 1.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 1.000000\r\n\t\t\t0.142857 1.000000\r\n\t\t\t0.285714 1.000000\r\n\t\t\t0.428571 1.000000\r\n\t\t\t0.571429 1.000000\r\n\t\t\t0.714286 1.000000\r\n\t\t\t0.857143 1.000000\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 1.000000\r\n\t\t\t0.142857 1.000000\r\n\t\t\t0.285714 1.000000\r\n\t\t\t0.428571 1.000000\r\n\t\t\t0.571429 1.000000\r\n\t\t\t0.714286 1.000000\r\n\t\t\t0.857143 1.000000\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t};\r\n\tcolorGraph 1\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.803922 0.803922 0.803922\r\n\t\t\t0.142857 0.803922 0.803922 0.803922\r\n\t\t\t0.285714 0.803922 0.803922 0.803922\r\n\t\t\t0.428571 0.803922 0.803922 0.803922\r\n\t\t\t0.571429 0.803922 0.803922 0.803922\r\n\t\t\t0.714286 0.803922 0.803922 0.803922\r\n\t\t\t0.857143 0.803922 0.803922 0.803922\r\n\t\t\t1.000000 0.803922 0.803922 0.803922\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.733333 0.776471 0.776471\r\n\t\t\t0.142857 0.733333 0.772549 0.772549\r\n\t\t\t0.285714 0.733333 0.768627 0.768627\r\n\t\t\t0.428571 0.733333 0.764706 0.768627\r\n\t\t\t0.571429 0.733333 0.760784 0.764706\r\n\t\t\t0.714286 0.733333 0.752941 0.760784\r\n\t\t\t0.857143 0.733333 0.749020 0.756863\r\n\t\t\t1.000000 0.733333 0.745098 0.752941\r\n\t\t}\r\n\t};\r\n\talphaGraph 1\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.172549\r\n\t\t\t0.285714 0.274510\r\n\t\t\t0.428571 0.219608\r\n\t\t\t0.571429 0.164706\r\n\t\t\t0.714286 0.109804\r\n\t\t\t0.857143 0.054902\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.090196\r\n\t\t\t0.285714 0.164706\r\n\t\t\t0.428571 0.137255\r\n\t\t\t0.571429 0.101961\r\n\t\t\t0.714286 0.066667\r\n\t\t\t0.857143 0.035294\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\tlightIntensityGraph 1.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 1.000000\r\n\t\t\t0.142857 1.000000\r\n\t\t\t0.285714 1.000000\r\n\t\t\t0.428571 1.000000\r\n\t\t\t0.571429 1.000000\r\n\t\t\t0.714286 1.000000\r\n\t\t\t0.857143 1.000000\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 1.000000\r\n\t\t\t0.142857 1.000000\r\n\t\t\t0.285714 1.000000\r\n\t\t\t0.428571 1.000000\r\n\t\t\t0.571429 1.000000\r\n\t\t\t0.714286 1.000000\r\n\t\t\t0.857143 1.000000\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t};\r\n\tlightRadiusGraph 0.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.000000\r\n\t\t\t0.285714 0.000000\r\n\t\t\t0.428571 0.000000\r\n\t\t\t0.571429 0.000000\r\n\t\t\t0.714286 0.000000\r\n\t\t\t0.857143 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.000000\r\n\t\t\t0.285714 0.000000\r\n\t\t\t0.428571 0.000000\r\n\t\t\t0.571429 0.000000\r\n\t\t\t0.714286 0.000000\r\n\t\t\t0.857143 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\tlightFovGraph 0.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.000000\r\n\t\t\t0.285714 0.000000\r\n\t\t\t0.428571 0.000000\r\n\t\t\t0.571429 0.000000\r\n\t\t\t0.714286 0.000000\r\n\t\t\t0.857143 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 0.000000\r\n\t\t\t0.142857 0.000000\r\n\t\t\t0.285714 0.000000\r\n\t\t\t0.428571 0.000000\r\n\t\t\t0.571429 0.000000\r\n\t\t\t0.714286 0.000000\r\n\t\t\t0.857143 0.000000\r\n\t\t\t1.000000 0.000000\r\n\t\t}\r\n\t};\r\n\tinheritParentMovementGraph 1.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 1.000000\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 1.000000\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t};\r\n\tattractorGraph 1.000000\r\n\t{\r\n\t\t{\r\n\t\t\t0.000000 1.000000\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t\t{\r\n\t\t\t0.000000 1.000000\r\n\t\t\t1.000000 1.000000\r\n\t\t}\r\n\t};\r\n\tattractorLocalPosition 0.000000 0.000000 0.000000;\r\n\tlightingFrac 0.600000;\r\n\tcollOffset 0.000000 0.000000 0.000000;\r\n\tcollRadius 0.000000;\r\n\tfxOnImpact \"\";\r\n\tfxOnDeath \"\";\r\n\tdisplacement 0;\r\n\temission \"\";\r\n\temitDist 0.000000 0.000000;\r\n\temitDistVariance 0.000000 0.000000;\r\n\temitDensity 1.000000 0.000000;\r\n\temitSizeForDensity 1.000000;\r\n\tattachment \"\";\r\n\tattachmentDensity 1.000000 0.000000;\r\n\tattachmentSizeForDensity 1.000000;\r\n\ttrailSplitDist 0;\r\n\ttrailScrollTime 0.000000;\r\n\ttrailRepeatDist 0;\r\n\ttrailFadeInDist 0.000000;\r\n\ttrailFadeOutDist 0.000000;\r\n\talphafadetimemsec 0;\r\n\tmaxwind_mag 0;\r\n\tmaxwind_life 0;\r\n\tmaxwind_interval 1;\r\n\tbillboardTopWidth 0.000000;\r\n\tbillboardBottomWidth 0.000000;\r\n\telemSpawnSound\r\n\t{\r\n\t};\r\n\telemFollowSound\r\n\t{\r\n\t};\r\n\tcloudDensity 1024 0;\r\n\tspotLightFovInnerFraction 0;\r\n\tspotLightStartRadius 0;\r\n\tspotLightEndRadius 0;\r\n\talphaDissolve 1.000000;\r\n\tzFeather 20.000000;\r\n\tfalloffBeginAngle 65;\r\n\tfalloffEndAngle 85;\r\n\tlfSourceDir 0 0 0;\r\n\tlfSourceSize 0;\r\n\tbillboardPivot 0.000000 -0.000000;\r\n\tlevelOfDetail 0;\r\n\tbillboardSprite\r\n\t{\r\n\t\t\"gfx_smk_puff_thin_varied\"\r\n\t};\r\n}\r\n\r\n";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f6 = EFX.f6;
+const FLAGS = 'spawnRelative spawnFrustumCull spawnOffsetNone spawnOffsetSphere spawnOffsetCylinder runRelToWorld runRelToSpawn runRelToEffect runRelToOffset inheritParentMovement noComputeSprites dieOnTouch useBillboardPivot nonUniformScale'.split(' ');
+const EFLAGS = 'looping useRandVel0 useRandVel1 useRandScale useRandomChildSizeScaleGraph useRandColor useRandAlpha inheritParentMovementGraphEnable useRandomAttractorGraph useRandRotDelta useRandSize0 useRandSize1 useRandIntensity useRandRadius useRandFov playAttached playOnDeath'.split(' ');
+const ATLAS = 'startFixed startRandom loopOnlyNTimes lerpFrames'.split(' ');
+const TYPES = ['billboardSprite','orientedSprite','cloud','line','tail','trail','runner','model','dynamicLight2','decal','sound'];
+const GROUPS = [
+ ['Spawning', [['spawnLooping','Looping: time between spawns (ms)'],['spawnLoopingSpawnCount','Looping: how many per spawn'],['spawnOneShot','One-shot: how many'],['spawnDelayMsec','Delay before start (ms)'],['lifeSpanMsec','Life of each particle (ms)'],['spawnRange','Only spawn between these distances'],['fadeInRange','Fade in distance'],['fadeOutRange','Fade out distance'],['spawnFrustumCullRadius','Cull radius']]],
+ ['Position & angles', [['spawnOrgX','Start X (forward)'],['spawnOrgY','Start Y (side)'],['spawnOrgZ','Start Z (up)'],['spawnOffsetRadius','Offset radius'],['spawnOffsetHeight','Offset height'],['spawnOffsetCylindricalAxis','Cylinder axis'],['spawnAnglePitch','Start pitch'],['spawnAngleYaw','Start yaw'],['spawnAngleRoll','Start roll'],['angleVelPitch','Pitch speed'],['angleVelYaw','Yaw speed'],['angleVelRoll','Roll speed'],['initialRot','Start sprite rotation (deg)'],['rotationAxis','Rotation axis']]],
+ ['Physics', [['gravity','Gravity'],['elasticity','Bounciness'],['windinfluence','Wind influence'],['collOffset','Collision offset'],['collRadius','Collision radius'],['fxOnImpact','FX on impact'],['fxOnDeath','FX on death']]],
+ ['Sprite sheet (atlas)', [['atlasIndex','Start frame'],['atlasFps','Frames per second (0 = over life)'],['atlasLoopCount','Loop count'],['atlasColIndexBits','Column bits (2^n columns)'],['atlasRowIndexBits','Row bits (2^n rows)'],['atlasEntryCount','Frames in sheet'],['atlasIndexRange','Random start range']]],
+];
+const PAIRS = new Set(['spawnRange','fadeInRange','fadeOutRange','spawnLooping','spawnLoopingSpawnCount','spawnOneShot','spawnDelayMsec','lifeSpanMsec','spawnOrgX','spawnOrgY','spawnOrgZ','spawnOffsetRadius','spawnOffsetHeight','spawnAnglePitch','spawnAngleYaw','spawnAngleRoll','angleVelPitch','angleVelYaw','angleVelRoll','initialRot','gravity','elasticity','emitDist','emitDistVariance','emitDensity','attachmentDensity','cloudDensity']);
+const GRAPH_NAMES = {velGraph0X:'Speed 0 X (forward)',velGraph0Y:'Speed 0 Y (side)',velGraph0Z:'Speed 0 Z (up)',velGraph1X:'Speed 1 X',velGraph1Y:'Speed 1 Y',velGraph1Z:'Speed 1 Z',rotGraph:'Spin',sizeGraph0:'Size (width)',sizeGraph1:'Size (height)',scaleGraph:'Scale',childSizeScaleGraph:'Child size scale',colorGraph:'Colour',alphaGraph:'Alpha (see-through)',lightIntensityGraph:'Light intensity',lightRadiusGraph:'Light radius',lightFovGraph:'Light FOV',inheritParentMovementGraph:'Inherit parent movement',attractorGraph:'Attractor'};
+
+// ---------- state ----------
+let lib = [];            // {name, doc, text}
+let cur = 0;             // index in lib
+let sel = 0;             // selected element
+let hidden = new Set();  // hidden elements (by object)
+let graphKey = 'sizeGraph0', curveMode = 'both', selPt = null;
+const pics = {};         // material name -> HTMLImageElement
+let undo = [], redo = [];
+const doc = () => lib[cur].doc;
+const el = () => doc().elems[sel];
+const status = m => { $('status').textContent = m; };
+
+function snapshot() { undo.push(JSON.stringify(doc())); if (undo.length > 150) undo.shift(); redo = []; }
+function restore(from, to) { if (!from.length) return; to.push(JSON.stringify(doc())); lib[cur].doc = JSON.parse(from.pop()); sel = Math.min(sel, doc().elems.length - 1); renderAll(); }
+
+function loadText(name, text, select = true) {
+  let d;
+  try { d = EFX.parse(text); } catch (e) { status('Could not read ' + name + ': ' + e.message); return; }
+  if (!/^iwfx/.test(d.header) || !d.elems.length) { status(name + " doesn't look like a BO3 .efx (no 'iwfx' header or no elements)."); return; }
+  const same = EFX.write(d) === text.replace(/\r?\n/g, '\r\n');
+  const i = lib.findIndex(x => x.name === name);
+  const item = { name, doc: d };
+  if (i >= 0) lib[i] = item; else lib.push(item);
+  if (select) { cur = i >= 0 ? i : lib.length - 1; sel = 0; undo = []; redo = []; $('fname').value = name; }
+  status('Opened ' + name + ': ' + d.elems.length + ' element' + (d.elems.length > 1 ? 's' : '') + (same ? '. Saving unchanged gives the identical file.' : '. Note: line endings or spacing will be tidied on save.'));
+  renderAll(); restart();
+}
+
+// ---------- element list ----------
+function elLabel(e) {
+  const t = EFX.typeEntry(e), a = EFX.assets(e);
+  const nm = (EFX.get(e, 'name')?.v[0] || '').replace(/"/g, '');
+  return { nm, type: t.k, asset: a ? a.join(', ') : '(settings block)' };
+}
+function renderElems() {
+  $('lib').innerHTML = lib.map((x, i) => `<option value="${i}"${i === cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  $('elems').innerHTML = doc().elems.map((e, i) => {
+    const L = elLabel(e);
+    return `<div class="el${i === sel ? ' on' : ''}" data-i="${i}"><input type="checkbox" data-h="${i}" ${hidden.has(e) ? '' : 'checked'} aria-label="Show in preview"><div><b>${i + 1}. ${esc(L.type)}</b><small>${esc(L.asset)}</small><small style="display:block">${esc(L.nm)}</small></div></div>`;
+  }).join('');
+}
+$('elems').addEventListener('click', ev => {
+  const h = ev.target.dataset.h;
+  if (h !== undefined) { const e = doc().elems[+h]; hidden.has(e) ? hidden.delete(e) : hidden.add(e); return; }
+  const row = ev.target.closest('.el'); if (!row) return;
+  sel = +row.dataset.i; selPt = null; renderAll();
+});
+
+// ---------- inspector ----------
+function valInputs(en, key) {
+  return en.v.map((v, j) => {
+    const q = /^".*"$/.test(v);
+    const shown = q ? v.slice(1, -1) : v;
+    const ph = PAIRS.has(key) ? (j === 0 ? 'base' : '+ random') : '';
+    return `<input data-k="${key}" data-j="${j}" data-q="${q ? 1 : 0}" value="${esc(shown)}" ${q ? '' : 'inputmode="decimal"'} placeholder="${ph}" aria-label="${esc(key)} ${j + 1}">`;
+  }).join('');
+}
+function field(e, key, label) {
+  const en = EFX.get(e, key); if (!en || en.kind !== 'line') return '';
+  const hint = PAIRS.has(key) ? '<i>base, + random (0 to that)</i>' : '';
+  return `<div class="f"><span>${esc(label || key)}${hint}</span><div class="vals">${valInputs(en, key)}</div></div>`;
+}
+function chips(e, key, all) {
+  const en = EFX.get(e, key); if (!en) return '';
+  const set = new Set(en.v); const list = [...new Set([...all, ...en.v])];
+  return `<div class="chips" data-chips="${key}">${list.map(t => `<button data-t="${esc(t)}" class="${set.has(t) ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`;
+}
+function renderInsp() {
+  const e = el(); if (!e) { $('insp').innerHTML = '<p class="note">No elements. Press Add.</p>'; return; }
+  const t = EFX.typeEntry(e), a = EFX.assets(e), L = elLabel(e);
+  const looping = EFX.get(e, 'editorFlags')?.v.includes('looping');
+  const used = new Set(['name','editorFlags','flags','extraFlags','atlasBehavior', t.k]);
+  GROUPS.forEach(g => g[1].forEach(([k]) => used.add(k)));
+  let h = `<h2>Element ${sel + 1}</h2>
+  <details open><summary>Basics</summary>
+   <div class="f"><span>Name</span><input data-k="name" data-j="0" data-q="1" value="${esc(L.nm)}"></div>
+   <div class="f"><span>Mode<i>looping keeps spawning; one-shot spawns once</i></span><div class="chips"><button id="mLoop" class="${looping ? 'on' : ''}">Looping</button><button id="mOne" class="${looping ? '' : 'on'}">One-shot</button></div></div>
+   <div class="f"><span>Type</span><div><input id="tType" list="typeList" value="${esc(t.k)}"><datalist id="typeList">${TYPES.map(x => `<option value="${x}">`).join('')}</datalist></div></div>`;
+  if (a) {
+    h += `<div class="f"><span>${t.k === 'runner' ? 'Effects to run' : 'Materials / assets'}<i>one per line${t.k === 'runner' ? ', path without .efx' : ''}</i></span><textarea id="tAssets" rows="3">${esc(a.join('\n'))}</textarea></div>`;
+    if (t.k !== 'runner') h += `<div class="f"><span>Preview picture</span><div class="chips">${a.map(m => `<button data-pic="${esc(m)}">Set picture: ${esc(m)}${pics[m] ? ' ✓' : ''}</button>`).join('')}</div></div>`;
+  } else {
+    h += `<div class="f"><span>Type settings<i>raw block text</i></span><textarea id="tBlock" rows="10" wrap="off">${esc(t.inner.map(l => l.replace(/^\t\t/, '').replace(/\t/g, '  ')).join('\n'))}</textarea></div>`;
+  }
+  h += `<div class="note">Flags</div>${chips(e, 'flags', FLAGS)}<div class="note">Editor flags (useRand… = pick randomly between the two curves)</div>${chips(e, 'editorFlags', EFLAGS)}</details>`;
+  for (const [title, list] of GROUPS) {
+    h += `<details${title === 'Spawning' ? ' open' : ''}><summary>${title}</summary>`;
+    if (title.startsWith('Sprite')) h += `<div class="note">Behaviour</div>${chips(e, 'atlasBehavior', ATLAS)}`;
+    h += list.map(([k, lab]) => field(e, k, lab)).join('') + '</details>';
+  }
+  const rest = e.entries.filter(x => x.kind === 'line' && !used.has(x.k));
+  h += `<details><summary>Everything else (${rest.length})</summary>${rest.map(x => field(e, x.k)).join('')}</details>`;
+  $('insp').innerHTML = h;
+}
+$('insp').addEventListener('focusin', ev => { if (ev.target.matches('input,textarea')) snapshot(); });
+$('insp').addEventListener('input', ev => {
+  const t = ev.target, e = el();
+  if (t.dataset.k) {
+    const en = EFX.get(e, t.dataset.k);
+    let v = t.value.trim().replace(/\s+/g, '_');
+    if (t.dataset.q === '1') v = '"' + t.value.replace(/"/g, '') + '"';
+    else if (v === '' ) v = '0';
+    en.v[+t.dataset.j] = v;
+    if (t.dataset.k === 'name') renderElems();
+  } else if (t.id === 'tAssets') { EFX.setAssets(e, t.value.split('\n')); renderElems(); }
+  else if (t.id === 'tBlock') { EFX.typeEntry(e).inner = t.value.split('\n').map(l => '\t\t' + l.replace(/^((?:  )*)/, m => '\t'.repeat(m.length / 2))); }
+  else if (t.id === 'tType') { if (/^\w+$/.test(t.value)) { EFX.typeEntry(e).k = t.value; renderElems(); } }
+});
+$('insp').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const e = el();
+  if (b.id === 'mLoop' || b.id === 'mOne') {
+    snapshot(); const ef = EFX.get(e, 'editorFlags');
+    ef.v = ef.v.filter(x => x !== 'looping'); if (b.id === 'mLoop') ef.v.unshift('looping');
+    renderInsp(); restart(); return;
+  }
+  if (b.dataset.pic) { pickFor = b.dataset.pic; $('picIn').click(); return; }
+  const box = b.closest('[data-chips]');
+  if (box) {
+    snapshot(); const en = EFX.get(e, box.dataset.chips), tk = b.dataset.t;
+    en.v = en.v.includes(tk) ? en.v.filter(x => x !== tk) : [...en.v, tk];
+    b.classList.toggle('on'); restart();
+  }
+});
+
+// ---------- curve editor ----------
+function graphList(e) { return e.entries.filter(x => x.kind === 'graph').map(x => x.k); }
+function renderGE() {
+  const e = el(); if (!e) { $('ge').innerHTML = ''; return; }
+  const keys = graphList(e); if (!keys.includes(graphKey)) graphKey = keys[0];
+  const g = EFX.get(e, graphKey); if (!g) { $('ge').innerHTML = '<p class="note">This element has no graphs.</p>'; return; }
+  const isCol = g.curves[0][0]?.length === 4;
+  let h = `<div class="row"><b>Curve</b><select id="gSel">${keys.map(k => `<option value="${k}"${k === graphKey ? ' selected' : ''}>${esc(GRAPH_NAMES[k] || k)}</option>`).join('')}</select>
+   <label>Scale <input id="gScale" value="${esc(g.scale)}" style="width:110px" inputmode="decimal"></label>
+   <span class="seg"><button data-m="a" class="${curveMode === 'a' ? 'on' : ''}">Edit A</button><button data-m="b" class="${curveMode === 'b' ? 'on' : ''}">Edit B</button><button data-m="both" class="${curveMode === 'both' ? 'on' : ''}">Edit both</button></span>
+   <button id="gCopy">Copy A to B</button></div>`;
+  if (isCol) {
+    h += `<p class="note">Colour over the particle's life. A and B are the two limits; with useRandColor on, each particle picks between them.</p>
+    <table class="pts"><tr><td>Time 0–1</td><td>Colour A</td><td>Colour B</td><td></td></tr>${g.curves[0].map((p, i) => {
+      const q = g.curves[1][i] || p;
+      return `<tr><td><input data-ct="${i}" value="${esc(p[0])}" inputmode="decimal"></td><td><input type="color" data-cc="0" data-ci="${i}" value="${hex(p)}"></td><td><input type="color" data-cc="1" data-ci="${i}" value="${hex(q)}"></td><td>${i > 0 && i < g.curves[0].length - 1 ? `<button data-cdel="${i}">Remove</button>` : ''}</td></tr>`;
+    }).join('')}</table><button id="cAdd" style="margin-top:6px">Add colour point</button>`;
+  } else {
+    h += `<svg id="gSvg" aria-label="Curve editor"></svg><p class="note">Value = scale × curve. Click empty space to add a point, drag points, double-click a point to remove it. Orange = curve A, light = curve B. Time goes left to right over the particle's life.</p><div class="row" id="gPt"></div>`;
+  }
+  $('ge').innerHTML = h;
+  if (!isCol) drawCurve();
+}
+const hex = p => '#' + [1, 2, 3].map(i => Math.round(Math.max(0, Math.min(1, +p[i])) * 255).toString(16).padStart(2, '0')).join('');
+function yRange(g) {
+  let lo = 0, hi = 1;
+  g.curves.forEach(c => c.forEach(p => { lo = Math.min(lo, +p[1]); hi = Math.max(hi, +p[1]); }));
+  if (lo < 0) { const m = Math.max(-lo, hi); lo = -m; hi = m; }
+  return [lo, hi];
+}
+let drag = null;
+function drawCurve() {
+  const s = $('gSvg'); if (!s) return;
+  const g = EFX.get(el(), graphKey), W = s.clientWidth, H = s.clientHeight, P = 24;
+  const [lo, hi] = yRange(g);
+  const X = t => P + t * (W - 2 * P), Y = v => H - P - (v - lo) / (hi - lo || 1) * (H - 2 * P);
+  let h = '';
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4; h += `<line x1="${P}" x2="${W - P}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="2" y="${Y(v) + 4}" font-size="10" fill="var(--mute)">${(+v.toFixed(2))}</text>`; }
+  g.curves.forEach((c, ci) => {
+    const col = ci === 0 ? 'var(--acc)' : 'var(--acc2)';
+    h += `<polyline fill="none" stroke="${col}" stroke-width="2" ${ci ? 'stroke-dasharray="5 4"' : ''} points="${c.map(p => X(+p[0]) + ',' + Y(+p[1])).join(' ')}"/>`;
+    c.forEach((p, pi) => { const on = selPt && selPt[0] === ci && selPt[1] === pi; h += `<circle data-c="${ci}" data-p="${pi}" cx="${X(+p[0])}" cy="${Y(+p[1])}" r="${on ? 7 : 5}" fill="${col}" stroke="${on ? 'var(--ink)' : 'none'}" stroke-width="2" style="cursor:grab"/>`; });
+  });
+  s.innerHTML = h;
+  s.onpointerdown = ev => {
+    const c = ev.target.dataset.c;
+    if (c !== undefined) { snapshot(); drag = { c: +c, p: +ev.target.dataset.p }; selPt = [drag.c, drag.p]; s.setPointerCapture(ev.pointerId); drawCurve(); showPt(); return; }
+    const r = s.getBoundingClientRect(), t = (ev.clientX - r.left - P) / (W - 2 * P), v = lo + (H - P - (ev.clientY - r.top)) / (H - 2 * P) * (hi - lo);
+    if (t <= 0 || t >= 1) return;
+    snapshot();
+    const targets = curveMode === 'both' ? [0, 1] : [curveMode === 'a' ? 0 : 1];
+    targets.forEach(ci => { const cv = g.curves[ci]; let i = cv.findIndex(p => +p[0] > t); cv.splice(i, 0, [f6(t), f6(v)]); });
+    drawCurve(); restart();
+  };
+  s.onpointermove = ev => {
+    if (!drag) return;
+    const r = s.getBoundingClientRect(), cv = g.curves[drag.c], last = cv.length - 1;
+    let t = (ev.clientX - r.left - P) / (W - 2 * P), v = lo + (H - P - (ev.clientY - r.top)) / (H - 2 * P) * (hi - lo);
+    if (drag.p === 0) t = 0; else if (drag.p === last) t = 1;
+    else t = Math.max(+cv[drag.p - 1][0] + 0.001, Math.min(+cv[drag.p + 1][0] - 0.001, t));
+    cv[drag.p] = [f6(t), f6(v)];
+    if (curveMode === 'both') { const o = g.curves[1 - drag.c]; if (o[drag.p] && o.length === cv.length) o[drag.p] = [f6(t), f6(v)]; }
+    drawCurve(); showPt();
+  };
+  s.onpointerup = () => { if (drag) { drag = null; restart(); } };
+  s.ondblclick = ev => {
+    const c = ev.target.dataset.c; if (c === undefined) return;
+    const cv = g.curves[+c], p = +ev.target.dataset.p;
+    if (p === 0 || p === cv.length - 1) { status('The first and last points of a curve stay.'); return; }
+    snapshot(); cv.splice(p, 1); if (curveMode === 'both' && g.curves[1 - c].length > cv.length + 0) g.curves[1 - c].splice(p, 1);
+    selPt = null; drawCurve(); restart();
+  };
+}
+function showPt() {
+  const b = $('gPt'); if (!b || !selPt) return;
+  const p = EFX.get(el(), graphKey).curves[selPt[0]][selPt[1]];
+  b.innerHTML = `<b>Point (curve ${selPt[0] ? 'B' : 'A'})</b><label>Time <input id="ptT" value="${esc(p[0])}" style="width:100px"></label><label>Value <input id="ptV" value="${esc(p[1])}" style="width:100px"></label>`;
+}
+$('ge').addEventListener('change', ev => {
+  const t = ev.target, e = el(), g = EFX.get(e, graphKey);
+  if (t.id === 'gSel') { graphKey = t.value; selPt = null; renderGE(); return; }
+  snapshot();
+  if (t.id === 'gScale') { const n = parseFloat(t.value); if (!isNaN(n)) g.scale = t.value.trim(); }
+  if (t.id === 'ptT' || t.id === 'ptV') { const p = g.curves[selPt[0]][selPt[1]], n = parseFloat(t.value); if (!isNaN(n)) p[t.id === 'ptT' ? 0 : 1] = f6(n); drawCurve(); }
+  if (t.dataset.cc !== undefined) { const p = g.curves[+t.dataset.cc][+t.dataset.ci], v = t.value; for (let i = 0; i < 3; i++) p[i + 1] = f6(parseInt(v.slice(1 + 2 * i, 3 + 2 * i), 16) / 255); }
+  if (t.dataset.ct !== undefined) { const n = parseFloat(t.value); if (!isNaN(n)) g.curves.forEach(c => { if (c[+t.dataset.ct]) c[+t.dataset.ct][0] = f6(n); }); }
+  restart();
+});
+$('ge').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const g = EFX.get(el(), graphKey);
+  if (b.dataset.m) { curveMode = b.dataset.m; renderGE(); return; }
+  if (b.id === 'gCopy') { snapshot(); g.curves[1] = g.curves[0].map(p => p.slice()); renderGE(); restart(); }
+  if (b.id === 'cAdd') { snapshot(); g.curves.forEach(c => { const a = c[c.length - 2], z = c[c.length - 1]; c.splice(c.length - 1, 0, a.map((x, i) => f6((+x + +z[i]) / 2))); }); renderGE(); restart(); }
+  if (b.dataset.cdel) { snapshot(); g.curves.forEach(c => c.splice(+b.dataset.cdel, 1)); renderGE(); restart(); }
+});
+
+// ---------- preview ----------
+const cv = $('cv'), cx = cv.getContext('2d');
+let parts = [], emitters = [], T = 0, paused = false, cam = { yaw: -0.7, pitch: 0.45, dist: 420 };
+const rnd = () => Math.random();
+function pair(e, k) { const en = EFX.get(e, k); if (!en) return [0, 0]; return [parseFloat(en.v[0]) || 0, parseFloat(en.v[1]) || 0]; }
+const pv = ([b, r]) => b + r * rnd();
+function curveAt(c, t) {
+  for (let i = 1; i < c.length; i++) if (t <= +c[i][0]) { const a = c[i - 1], b = c[i], u = (t - +a[0]) / ((+b[0] - +a[0]) || 1); return a.slice(1).map((v, j) => +v + (+b[j + 1] - +v) * u); }
+  return c[c.length - 1].slice(1).map(Number);
+}
+function gval(e, k, t, r) { const g = EFX.get(e, k); if (!g) return null; const A = curveAt(g.curves[0], t), B = curveAt(g.curves[1] || g.curves[0], t); return A.map((v, i) => (v + (B[i] - v) * r) * parseFloat(g.scale)); }
+function hasEF(e, f) { return (EFX.get(e, 'editorFlags')?.v || []).includes(f); }
+function hasF(e, f) { return (EFX.get(e, 'flags')?.v || []).includes(f); }
+function findLib(path) { const k = path.replace(/\\/g, '/').replace(/\.efx$/i, '').toLowerCase(); if (kids[k]) return kids[k]; const n = k.split('/').pop(); return lib.find(x => x.name.replace(/\.efx$/i, '').toLowerCase() === n); }
+function restart() { parts = []; T = 0; emitters = [{ d: doc(), o: [0, 0, 0], t0: 0, depth: 0 }].concat(); emitters.forEach(initEm); }
+function initEm(em) { em.st = em.d.elems.map(e => ({ e, next: pv(pair(e, 'spawnDelayMsec')), done: false })); }
+function spawn(em, s, n) {
+  const e = s.e;
+  for (let i = 0; i < n && parts.length < 4000; i++) {
+    let p = [pv(pair(e, 'spawnOrgX')), pv(pair(e, 'spawnOrgY')), pv(pair(e, 'spawnOrgZ'))];
+    const rad = pv(pair(e, 'spawnOffsetRadius')), ht = pv(pair(e, 'spawnOffsetHeight'));
+    if (hasF(e, 'spawnOffsetSphere')) { const u = rnd() * 2 - 1, a = rnd() * 6.283, q = Math.sqrt(1 - u * u); p = [p[0] + rad * q * Math.cos(a), p[1] + rad * q * Math.sin(a), p[2] + rad * u]; }
+    else if (hasF(e, 'spawnOffsetCylinder')) { const a = rnd() * 6.283; p = [p[0] + rad * Math.cos(a), p[1] + rad * Math.sin(a), p[2] + ht]; }
+    const type = EFX.typeEntry(e).k;
+    if (type === 'runner') { const a = EFX.assets(e) || [], L = a.length && findLib(a[0]); if (L && em.depth < 3) { const ch = { d: L.doc, o: p.map((v, j) => v + em.o[j]), t0: T, depth: em.depth + 1 }; initEm(ch); emitters.push(ch); } else parts.push(mk(e, p, em, 'marker')); continue; }
+    parts.push(mk(e, p, em, type));
+  }
+}
+function mk(e, p, em, type) {
+  const life = Math.max(16, pv(pair(e, 'lifeSpanMsec')));
+  const R = k => hasEF(e, k) ? rnd() : 0;
+  const at = EFX.num(e, 'atlasEntryCount', 0, 1), beh = EFX.get(e, 'atlasBehavior')?.v || [];
+  return { e, type, o: em.o, p: p.slice(), v: [0, 0, 0], age: 0, life, rot: pv(pair(e, 'initialRot')) * Math.PI / 180,
+    rv0: R('useRandVel0'), rv1: R('useRandVel1'), rs: R('useRandSize0'), rc: R('useRandColor'), ra: R('useRandAlpha'), rr: R('useRandRotDelta'),
+    g: pv(pair(e, 'gravity')), variant: 1 + Math.floor(rnd() * 4), frame0: beh.includes('startRandom') ? Math.floor(rnd() * at) : EFX.num(e, 'atlasIndex'), mat: (EFX.assets(e) || [])[0] };
+}
+function step(dt) {
+  T += dt;
+  for (const em of emitters) for (const s of em.st) {
+    if (s.done || hidden.has(s.e) && em.depth === 0) continue;
+    const lt = T - em.t0;
+    if (lt < s.next) continue;
+    if (hasEF(s.e, 'looping')) { spawn(em, s, Math.max(1, Math.round(pv(pair(s.e, 'spawnLoopingSpawnCount'))))); s.next = lt + Math.max(16, pv(pair(s.e, 'spawnLooping'))); }
+    else { spawn(em, s, Math.round(pv(pair(s.e, 'spawnOneShot')))); s.done = true; }
+  }
+  const sec = dt / 1000;
+  for (const q of parts) {
+    q.age += dt; const t = Math.min(1, q.age / q.life), e = q.e;
+    const v0 = ['X', 'Y', 'Z'].map(a => (gval(e, 'velGraph0' + a, t, q.rv0) || [0])[0]);
+    const v1 = ['X', 'Y', 'Z'].map(a => (gval(e, 'velGraph1' + a, t, q.rv1) || [0])[0]);
+    q.v[2] -= q.g / 100 * 800 * sec; // gravity is % of normal gravity (800 units/s²)
+    for (let j = 0; j < 3; j++) q.p[j] += (v0[j] + v1[j] + q.v[j]) * sec;
+    q.rot += ((gval(e, 'rotGraph', t, q.rr) || [0])[0]) * dt * 6.283;
+  }
+  parts = parts.filter(q => q.age < q.life);
+  const allDone = emitters.every(em => em.st.every(s => s.done || (em.depth === 0 && hidden.has(s.e))));
+  if (allDone && !parts.length && T > 300) restart();
+}
+function toWorld(p) { return $('pUp').checked ? [-p[2], p[1], p[0]] : p; }
+function proj(w) {
+  // orbit camera around a point 60 units up; returns [screenX, screenY, pixelsPerUnit, depth]
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const x = w[0] * cy - w[1] * sy, y = w[0] * sy + w[1] * cy, z = w[2] - 60;
+  const depth = cam.dist + y * cp + z * sp, up = -y * sp + z * cp;
+  if (depth < 10) return null;
+  const f = cv.height * 1.1 / depth;
+  return [cv.width / 2 + x * f, cv.height * 0.6 - up * f, f, depth];
+}
+const dots = {};
+// Built-in stand-in shapes, picked from the material's name (the real BO3 images can't be loaded in a page)
+function catOf(m) {
+  m = (m || '').toLowerCase();
+  if (/distort|refract|heat/.test(m)) return 'distort';
+  if (/ring|shockwave|wave/.test(m)) return 'ring';
+  if (/spark|elec|blink|ember|arc|bolt|lightning|tracer/.test(m)) return 'spark';
+  if (/glow|flare|light|flash|burst|bulb|star/.test(m)) return 'glow';
+  if (/gib|debris|clump|chunk|rock|trash|concrete|brick|wood|glass|leaf/.test(m)) return 'debris';
+  if (/smk|smoke|fog|dust|cloud|steam|whisp|mist|ash|puff|vapor|haze/.test(m)) return 'smoke';
+  return 'dot';
+}
+function seeded(n) { let x = n || 1; return () => (x = (x * 16807) % 2147483647) / 2147483647; }
+const shapes = {};
+function shapeFor(cat, variant) {
+  const key = cat + variant; if (shapes[key]) return shapes[key];
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), R = seeded(variant * 7919 + cat.length * 131);
+  const blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); };
+  if (cat === 'smoke') { for (let i = 0; i < 14; i++) { const a = R() * 6.283, d = R() * 30; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 18 + R() * 26, 0.22 + R() * 0.2); } }
+  else if (cat === 'spark') { const gr = g.createLinearGradient(64, 10, 64, 118); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(61, 10, 6, 108); blob(64, 64, 22, 0.5); }
+  else if (cat === 'glow') { blob(64, 64, 64, 0.35); blob(64, 64, 22, 1); blob(64, 64, 8, 1); }
+  else if (cat === 'distort') { g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.setLineDash([6, 6]); g.beginPath(); g.arc(64, 64, 50, 0, 6.283); g.stroke(); }
+  else if (cat === 'ring') { g.lineWidth = 10; for (let k = 0; k < 3; k++) { g.strokeStyle = `rgba(255,255,255,${0.35 - k * 0.1})`; g.lineWidth = 6 + k * 8; g.beginPath(); g.arc(64, 64, 46, 0, 6.283); g.stroke(); } }
+  else if (cat === 'debris') { g.fillStyle = 'rgba(255,255,255,1)'; g.beginPath(); const n = 6 + Math.floor(R() * 4); for (let i = 0; i < n; i++) { const a = i / n * 6.283, r = 20 + R() * 26; g[i ? 'lineTo' : 'moveTo'](64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.closePath(); g.fill(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(64, 0, 64, 128); }
+  else blob(64, 64, 64, 1);
+  return shapes[key] = c;
+}
+const tinted = {};
+function spriteFor(mat, col, variant) {
+  const cat = catOf(mat), q = col.map(v => Math.round(Math.max(0, Math.min(1, v)) * 15)), key = cat + variant + q.join('');
+  if (tinted[key]) return tinted[key];
+  const base = shapeFor(cat, variant), c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.drawImage(base, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = `rgb(${q.map(v => v * 17).join(',')})`; g.fillRect(0, 0, 128, 128);
+  if (cat === 'glow' || cat === 'spark') { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.6; g.drawImage(shapeFor(cat === 'glow' ? 'dot' : cat, variant), 32, 32, 64, 64); }
+  return tinted[key] = c;
+}
+function dotFor(col) { const k = col; if (dots[k]) return dots[k]; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return dots[k] = c; }
+function draw() {
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  cx.fillStyle = $('pBg').value; cx.fillRect(0, 0, cv.width, cv.height);
+  cx.strokeStyle = 'rgba(255,255,255,.09)'; cx.lineWidth = dpr;
+  for (let i = -4; i <= 4; i++) { line3([i * 50, -200, 0], [i * 50, 200, 0]); line3([-200, i * 50, 0], [200, i * 50, 0]); }
+  cx.strokeStyle = 'rgba(200,200,200,.45)'; cx.lineWidth = 3 * dpr; line3([120, 120, 0], [120, 120, 72]);
+  cx.lineWidth = 2 * dpr; cx.strokeStyle = '#ff4f00'; const fw = toWorld([40, 0, 0]); line3([0, 0, 0], fw);
+  const list = parts.map(q => ({ q, s: proj(toWorld(q.p.map((v, j) => v + q.o[j]))) })).filter(x => x.s).sort((a, b) => b.s[3] - a.s[3]);
+  for (const { q, s } of list) {
+    const t = Math.min(1, q.age / q.life), e = q.e;
+    const size = Math.max(0.5, (gval(e, 'sizeGraph0', t, q.rs) || [10])[0]) * s[2] / 2; // size graph = full width
+    const col = gval(e, 'colorGraph', t, q.rc) || [1, 1, 1];
+    const a = Math.max(0, Math.min(1, (gval(e, 'alphaGraph', t, q.ra) || [1])[0]));
+    const add = catOf(q.mat) !== 'distort' && /_em\b|_em_|_add|elec|spark|glow|flash|shockwave|flare/.test(q.mat || '') || q.type === 'dynamicLight2';
+    cx.globalCompositeOperation = add ? 'lighter' : 'source-over';
+    cx.globalAlpha = q.type === 'dynamicLight2' ? a * 0.06 : catOf(q.mat) === 'distort' ? a * 0.35 : a;
+    const rgb = `rgb(${col.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255)).join(',')})`;
+    if (q.type === 'marker') { cx.fillStyle = '#fff'; cx.globalAlpha = 0.8; cx.fillRect(s[0] - 3 * dpr, s[1] - 3 * dpr, 6 * dpr, 6 * dpr); continue; }
+    if (q.type === 'dynamicLight2') { const r = (+(EFX.typeEntry(e).inner.join(' ').match(/radius ([\d.]+)/) || [0, 100])[1]) * Math.max(0, (gval(e, 'lightRadiusGraph', t, 0) || [1])[0] || 1) * s[2]; cx.drawImage(dotFor(rgb), s[0] - r, s[1] - r, 2 * r, 2 * r); continue; }
+    const img = q.mat && pics[q.mat];
+    cx.save(); cx.translate(s[0], s[1]); cx.rotate(q.rot);
+    if (q.type === 'line' || q.type === 'tail' || q.type === 'trail') cx.scale(0.35, 1.8);
+    if (img) {
+      const n = EFX.num(e, 'atlasEntryCount', 0, 1), cols = 2 ** EFX.num(e, 'atlasColIndexBits'), rows = 2 ** EFX.num(e, 'atlasRowIndexBits');
+      const fps = EFX.num(e, 'atlasFps'), beh = EFX.get(e, 'atlasBehavior')?.v || [];
+      let fr = q.frame0; if (n > 1 && !(beh.includes('startRandom') && !beh.includes('loopOnlyNTimes') && !fps)) fr += fps ? Math.floor(q.age / 1000 * fps) : Math.floor(t * n * Math.max(1, EFX.num(e, 'atlasLoopCount', 0, 1)));
+      fr = ((fr % n) + n) % n; const fw2 = img.width / cols, fh = img.height / rows;
+      cx.drawImage(img, (fr % cols) * fw2, Math.floor(fr / cols) * fh, fw2, fh, -size, -size, 2 * size, 2 * size);
+    } else cx.drawImage(spriteFor(q.mat, col, q.variant), -size, -size, 2 * size, 2 * size);
+    cx.restore();
+  }
+  cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+  $('hud').textContent = `${parts.length} particles · ${(T / 1000).toFixed(1)} s`;
+}
+function line3(a, b) { const p = proj(a), q = proj(b); if (!p || !q) return; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.stroke(); }
+let last = performance.now();
+function loop(now) { const dt = Math.min(50, now - last) * +$('pSpeed').value; last = now; if (!paused && lib.length) step(dt); if (lib.length) draw(); requestAnimationFrame(loop); }
+const st = $('stage'); let od = null;
+st.addEventListener('pointerdown', ev => { od = [ev.clientX, ev.clientY]; st.setPointerCapture(ev.pointerId); });
+st.addEventListener('pointermove', ev => { if (!od) return; cam.yaw += (ev.clientX - od[0]) * 0.01; cam.pitch = Math.max(-0.2, Math.min(1.4, cam.pitch + (ev.clientY - od[1]) * 0.01)); od = [ev.clientX, ev.clientY]; });
+st.addEventListener('pointerup', () => od = null);
+st.addEventListener('wheel', ev => { ev.preventDefault(); cam.dist = Math.max(80, Math.min(3000, cam.dist * (ev.deltaY > 0 ? 1.1 : 0.9))); }, { passive: false });
+$('pPlay').onclick = () => { paused = !paused; $('pPlay').textContent = paused ? 'Play' : 'Pause'; };
+$('pRestart').onclick = restart;
+
+// ---------- files ----------
+let pickFor = null;
+const picIn = document.createElement('input'); picIn.type = 'file'; picIn.accept = 'image/*'; picIn.id = 'picIn'; picIn.hidden = true; document.body.appendChild(picIn);
+picIn.onchange = () => { if (picIn.files[0] && pickFor) setPic(pickFor, picIn.files[0]); picIn.value = ''; };
+function setPic(name, file) {
+  const im = new Image(); im.onload = () => { pics[name] = im; renderPics(); renderInsp(); status('Preview picture set for ' + name + '.'); };
+  im.onerror = () => status("That picture couldn't be read. Use PNG or JPG (TGA, DDS and TIF don't open in a browser).");
+  im.src = typeof file === 'string' ? file : URL.createObjectURL(file);
+}
+function renderPics() { const k = Object.keys(pics); $('pics').textContent = k.length ? 'Set: ' + k.join(', ') : 'None set yet.'; }
+async function openFiles(files) {
+  for (const f of files) {
+    if (/\.efx$/i.test(f.name)) loadText(f.name, await f.text(), true);
+    else if (f.type.startsWith('image/')) { const a = el() && EFX.assets(el()); const name = pickFor || (a && a[0]) || f.name.replace(/\.\w+$/, ''); setPic(name, f); }
+  }
+}
+$('bOpen').onclick = () => $('fileIn').click();
+$('fileIn').onchange = () => { openFiles([...$('fileIn').files]); $('fileIn').value = ''; };
+document.addEventListener('dragover', ev => ev.preventDefault());
+document.addEventListener('drop', ev => { ev.preventDefault(); openFiles([...ev.dataTransfer.files]); });
+$('lib').onchange = () => { cur = +$('lib').value; sel = 0; undo = []; redo = []; $('fname').value = lib[cur].name; renderAll(); restart(); };
+$('bNew').onclick = () => {
+  const d = EFX.parse(SAMPLE); const e = d.elems[0]; EFX.get(e, 'name').v = ['"my_element_0"'];
+  let n = 'fx_new_effect.efx', k = 1; while (lib.some(x => x.name === n)) n = `fx_new_effect_${k++}.efx`;
+  lib.push({ name: n, doc: d }); cur = lib.length - 1; sel = 0; undo = []; redo = []; $('fname').value = n;
+  status('New effect made from one smoke-puff element. Change its type, material and settings, or add more elements.'); renderAll(); restart();
+};
+$('fname').onchange = () => { let n = $('fname').value.trim().replace(/[^\w.\-]/g, '_'); if (!/\.efx$/i.test(n)) n += '.efx'; $('fname').value = n; lib[cur].name = n; renderElems(); };
+$('eAdd').onclick = () => { snapshot(); const d = EFX.parse(SAMPLE).elems[0]; EFX.get(d, 'name').v = ['"element_' + doc().elems.length + '"']; doc().elems.push(d); sel = doc().elems.length - 1; renderAll(); restart(); };
+$('eDup').onclick = () => { if (!el()) return; snapshot(); const c = JSON.parse(JSON.stringify(el())); doc().elems.splice(sel + 1, 0, c); sel++; renderAll(); restart(); };
+$('eDel').onclick = () => { if (doc().elems.length < 2) { status('An effect needs at least one element.'); return; } snapshot(); doc().elems.splice(sel, 1); sel = Math.max(0, sel - 1); renderAll(); restart(); };
+$('eUp').onclick = () => { if (sel < 1) return; snapshot(); const a = doc().elems; [a[sel - 1], a[sel]] = [a[sel], a[sel - 1]]; sel--; renderAll(); };
+$('eDown').onclick = () => { const a = doc().elems; if (sel >= a.length - 1) return; snapshot(); [a[sel + 1], a[sel]] = [a[sel], a[sel + 1]]; sel++; renderAll(); };
+$('bUndo').onclick = () => restore(undo, redo);
+$('bRedo').onclick = () => restore(redo, undo);
+document.addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && !ev.target.matches('input,textarea')) { if (ev.key === 'z') { ev.preventDefault(); restore(undo, redo); } if (ev.key === 'y') { ev.preventDefault(); restore(redo, undo); } } });
+$('bRaw').onclick = () => { $('rText').value = EFX.write(doc()).replace(/\r\n/g, '\n'); $('raw').classList.add('on'); };
+$('rClose').onclick = () => $('raw').classList.remove('on');
+$('rApply').onclick = () => { const d = EFX.parse($('rText').value); if (!d.elems.length) { status('No elements found in that text; nothing changed.'); return; } snapshot(); lib[cur].doc = d; sel = 0; $('raw').classList.remove('on'); renderAll(); restart(); status('Text applied.'); };
+$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText(EFX.write(doc())); status('Copied. Paste it into a new file named ' + $('fname').value + ' in share\\raw\\fx\\ (or a subfolder).'); } catch (e) { $('bRaw').click(); status("Copy was blocked here, so the text is shown instead: select it all and copy."); } };
+$('bSave').onclick = () => {
+  if (desk) { const it = lib[cur]; if (it.path && mine.has(it.path.toLowerCase())) return saveMine(it); return openSaveDlg(); }
+  // Opened as a plain file: download it (your browser puts it in Downloads)
+  const name = $('fname').value, a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([EFX.write(doc())], { type: 'text/plain' })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  status('Downloaded ' + name + '. Put it in share\\raw\\fx\\ (or a subfolder), add fx,<path> to your zone and #precache it.');
+};
+
+// ---------- BO3 folder access: through FX Porter's local helper (127.0.0.1 only) ----------
+let desk = null, root = '', allFx = [], mine = new Set(), kids = {};
+const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+try { mine = new Set(JSON.parse(LS('fxed_mine') || '[]')); } catch (e) {}
+const fxDir = () => root.replace(/[\\/]+$/, '') + '\\share\\raw\\fx';
+const full = rel => fxDir() + '\\' + rel.replace(/\//g, '\\') + '.efx';
+function makeDesk() {
+  const tok = new URLSearchParams(location.search).get('t') || '';
+  const q = (op, p) => location.origin + '/api/' + op + '?t=' + encodeURIComponent(tok) + '&p=' + encodeURIComponent(p);
+  const ok = async r => { if (!r.ok) throw new Error((await r.text()) || ('error ' + r.status)); return r; };
+  return {
+    fs: {
+      exists: async p => (await (await ok(await fetch(q('exists', p)))).text()) === '1',
+      readdir: async p => (await ok(await fetch(q('readdir', p)))).json(),
+      readFile: async p => (await ok(await fetch(q('read', p)))).text(),
+      writeFile: async (p, text) => { await ok(await fetch(q('write', p), { method: 'POST', body: text })); },
+      mkdir: async p => { await ok(await fetch(q('mkdir', p), { method: 'POST' })); }
+    },
+    shell: { showItemInFolder: async p => { await ok(await fetch(q('reveal', p), { method: 'POST' })); } },
+    imageUrl: p => q('image', p)
+  };
+}
+function folderUI(state) {
+  const f = $('folder');
+  if (state === 'web') { f.innerHTML = '<h2>BO3 folder</h2><p class="note">Opened as a plain file. To browse share\\raw\\fx and save straight into it, open the editor from FX Porter (the FX Editor button). You can still open and download .efx files here.</p>'; return; }
+  f.innerHTML = `<h2>BO3 folder <i style="font-style:normal;font-weight:400">(the folder that has share\\raw\\fx)</i></h2><input id="rootIn" style="width:100%" value="${esc(root)}" aria-label="BO3 folder">
+   <div class="tools" style="margin:6px 0"><button id="scan" class="pri">Load fx list</button><button id="reveal">Show in folder</button></div>
+   <input id="fxSearch" placeholder="Search effects…" style="width:100%" aria-label="Search effects"><div id="fxList"></div><p class="note" id="fxNote"></p>`;
+}
+function listFx() {
+  const q = ($('fxSearch')?.value || '').toLowerCase().trim();
+  const hits = allFx.filter(r => !q || r.toLowerCase().includes(q));
+  $('fxList').innerHTML = hits.slice(0, 400).map(r => `<div data-rel="${esc(r)}" class="${mine.has(r.toLowerCase()) ? 'mine' : ''}">${esc(r)}</div>`).join('');
+  $('fxNote').textContent = `${hits.length} of ${allFx.length} effects${hits.length > 400 ? ' (first 400 shown, search to narrow)' : ''}. Orange = made with this editor.`;
+}
+async function scanFx() {
+  root = $('rootIn').value.trim(); LS('fxed_root', root);
+  $('fxNote').textContent = 'Reading share\\raw\\fx…';
+  try {
+    if (!(await desk.fs.exists(fxDir()))) { $('fxNote').textContent = 'No share\\raw\\fx folder there. Check the folder path.'; return; }
+    const out = [];
+    async function walk(dir, rel) {
+      const ents = await desk.fs.readdir(dir);
+      await Promise.all(ents.map(async en => {
+        if (en.isDirectory) await walk(dir + '\\' + en.name, rel + en.name + '/');
+        else if (/\.efx$/i.test(en.name)) out.push(rel + en.name.replace(/\.efx$/i, ''));
+      }));
+    }
+    await walk(fxDir(), '');
+    allFx = out.sort(); listFx();
+  } catch (e) { $('fxNote').textContent = "Couldn't read the folder: " + e.message; }
+}
+// FX Porter writes PNGs to texture_assets\t6\fx: use them as preview pictures when the names match
+async function autoPics(d) {
+  for (const e of d.elems) for (const m of EFX.assets(e) || []) {
+    if (pics[m] || EFX.typeEntry(e).k === 'runner') continue;
+    const base = m.replace(/^gfx_/, '').replace(/_z\d+.*$|_add$|_em$/, '');
+    for (const n of ['t6_' + base, base, 't6_' + m, m]) {
+      const p = root.replace(/[\\/]+$/, '') + '\\texture_assets\\t6\\fx\\' + n + '.png';
+      try { if (await desk.fs.exists(p)) { setPic(m, desk.imageUrl(p)); break; } } catch (err) {}
+    }
+  }
+}
+async function openRel(rel) {
+  try {
+    const text = await desk.fs.readFile(full(rel));
+    loadText(rel.split('/').pop() + '.efx', text, true);
+    lib[cur].path = rel; renderTag();
+    await loadKids(lib[cur].doc, 0);
+    autoPics(lib[cur].doc);
+    restart();
+  } catch (e) { status("Couldn't open " + rel + ': ' + e.message); }
+}
+async function loadKids(d, depth) {
+  if (!desk || depth > 3) return;
+  for (const e of d.elems) {
+    if (EFX.typeEntry(e).k !== 'runner') continue;
+    for (const a of EFX.assets(e) || []) {
+      const k = a.replace(/\\/g, '/').toLowerCase();
+      if (kids[k]) continue;
+      try { const t = await desk.fs.readFile(full(a)); kids[k] = { name: a, doc: EFX.parse(t) }; await loadKids(kids[k].doc, depth + 1); } catch (err) {}
+    }
+  }
+}
+function renderTag() {
+  const it = lib[cur]; if (!it) return;
+  const own = it.path && mine.has(it.path.toLowerCase());
+  $('fileTag').innerHTML = !desk ? '' : !it.path ? '<span class="tag">not saved yet</span>' : own ? '<span class="tag">your file: Save overwrites it</span>' : '<span class="tag lock">stock: protected, use Save as new</span>';
+  if (desk) $('bSave').textContent = own ? 'Save' : 'Save as new';
+}
+function openSaveDlg() {
+  const it = lib[cur], base = (it.path || '').split('/').pop() || $('fname').value.replace(/\.efx$/i, '');
+  $('newPath').value = 'custom/' + (it.path && !mine.has(it.path.toLowerCase()) ? base + '_mine' : base);
+  $('saveMsg').textContent = ''; $('saveDlg').classList.add('on'); $('newPath').focus();
+}
+async function saveMine(it) {
+  try { await desk.fs.writeFile(full(it.path), EFX.write(doc())); status('Saved ' + it.path + '.efx. Relink your map to see it in game.'); }
+  catch (e) { status("Couldn't save: " + e.message); }
+}
+$('sCancel').onclick = () => $('saveDlg').classList.remove('on');
+$('sGo').onclick = async () => {
+  let rel = $('newPath').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').replace(/\.efx$/i, '');
+  if (!/^[\w\-]+(\/[\w\-]+)*$/.test(rel)) { $('saveMsg').textContent = 'Use letters, numbers, _ and - only, with / between folders.'; return; }
+  const path = full(rel);
+  try {
+    if (await desk.fs.exists(path)) { $('saveMsg').textContent = 'A file with that name already exists. Pick a new name: existing files are never overwritten.'; return; }
+    await desk.fs.mkdir(path.replace(/\\[^\\]+$/, ''));
+    await desk.fs.writeFile(path, EFX.write(doc()));
+    mine.add(rel.toLowerCase()); LS('fxed_mine', JSON.stringify([...mine]));
+    const it = lib[cur]; it.path = rel; it.name = rel.split('/').pop() + '.efx'; $('fname').value = it.name;
+    if (!allFx.includes(rel)) { allFx.push(rel); allFx.sort(); }
+    $('saveDlg').classList.remove('on'); renderAll(); if ($('fxList')) listFx();
+    status(`Saved new file share\\raw\\fx\\${rel.replace(/\//g, '\\')}.efx. Zone line: fx,${rel}   GSC: #precache( "fx", "${rel}" );`);
+  } catch (e) { $('saveMsg').textContent = "Couldn't save: " + e.message; }
+};
+$('folder').addEventListener('click', async ev => {
+  const t = ev.target;
+  if (t.dataset.rel) { openRel(t.dataset.rel); return; }
+  if (t.id === 'scan') scanFx();
+  if (t.id === 'reveal') desk.shell.showItemInFolder(lib[cur]?.path ? full(lib[cur].path) : fxDir()).catch(e => status(e.message));
+});
+$('folder').addEventListener('input', ev => { if (ev.target.id === 'fxSearch') listFx(); });
+if (location.protocol === 'http:' && location.hostname === '127.0.0.1') {
+  desk = makeDesk();
+  root = new URLSearchParams(location.search).get('root') || LS('fxed_root') || 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Call of Duty Black Ops III';
+  folderUI('ok'); renderTag(); scanFx();
+} else folderUI('web');
+
+function renderAll() { renderElems(); renderInsp(); renderGE(); renderPics(); renderTag(); }
+window.__fx = { doc: () => doc(), el: () => el(), gk: () => graphKey };
+new ResizeObserver(() => drawCurve()).observe($('ge'));
+loadText(SAMPLE_NAME, SAMPLE);
+status('Sample loaded: ' + SAMPLE_NAME + ' (a stock BO3 steam effect). Open your own .efx files to edit them.');
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

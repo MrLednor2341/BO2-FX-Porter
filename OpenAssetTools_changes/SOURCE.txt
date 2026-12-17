@@ -1,0 +1,5 @@
+The Unlinker.exe in this folder is OpenAssetTools (GPL-3.0) with changes by MrLednor.
+source\OpenAssetTools holds every changed or added file, in the same folders as in OpenAssetTools.
+BASE_COMMIT.txt is the OpenAssetTools commit these changes were made on (if git was available).
+To build: get OpenAssetTools at that commit, copy these files over it, run generate.bat, build Release x64.
+source\FxPorter is the FX Porter app: double-click build.bat to build it.
